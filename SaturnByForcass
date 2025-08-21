@@ -1,0 +1,345 @@
+-- Open source(Old&Discontinued)
+-- If you want to rework or use it in your script or hub please give me a credit
+
+local UserInputService = game:GetService("UserInputService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local TweenService = game:GetService("TweenService")
+local camera = game.Workspace.CurrentCamera
+local player = game.Players.LocalPlayer
+
+local rotationEnabled = false
+local isPerformingAction = false
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "CustomUI"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = game:GetService("CoreGui")
+
+-- Custom Credit UI (Centered in the middle of the screen)
+local customCredit = Instance.new("TextLabel")
+customCredit.Size = UDim2.new(0, 400, 0, 30)
+customCredit.Position = UDim2.new(0.5, -200, 0.5, -15) -- Centered both vertically and horizontally
+customCredit.AnchorPoint = Vector2.new(0.5, 0.5)
+customCredit.BackgroundTransparency = 0.4
+customCredit.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+customCredit.TextColor3 = Color3.fromRGB(255, 255, 255)
+customCredit.Font = Enum.Font.Gotham
+customCredit.TextSize = 16
+customCredit.Text = "Made by Forcass - Credit to the #3Stud"
+customCredit.TextTransparency = 0 -- Fully visible initially
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 6)
+corner.Parent = customCredit
+
+customCredit.Parent = screenGui
+
+-- Tween for the fade-out effect
+local fadeTween = TweenService:Create(
+    customCredit,
+    TweenInfo.new(2, Enum.EasingStyle.Linear, Enum.EasingDirection.Out),
+    {TextTransparency = 1, BackgroundTransparency = 1}
+)
+
+-- Delay to show the credit and then fade it out
+task.delay(1, function() -- Show for 1 second before fading out
+    fadeTween:Play()
+    fadeTween.Completed:Connect(function()
+        customCredit:Destroy() -- Destroy the label after it disappears
+    end)
+end)
+
+local function createButton(name, posY)
+    local button = Instance.new("TextButton")
+    button.Size = UDim2.new(0, 130, 0, 40)
+    button.Position = UDim2.new(0, 0, 0, posY)
+    button.BackgroundColor3 = Color3.fromRGB(100, 100, 100)
+    button.BackgroundTransparency = 0.5
+    button.Text = name
+    button.ZIndex = 1
+    button.TextColor3 = Color3.fromRGB(255, 255, 255)
+    button.Font = Enum.Font.Garamond
+    button.TextSize = 20
+    button.TextStrokeTransparency = 0.8
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 8)
+    corner.Parent = button
+
+    local clickTween =
+        TweenService:Create(
+        button,
+        TweenInfo.new(0.1, Enum.EasingStyle.Sine, Enum.EasingDirection.Out),
+        {Size = UDim2.new(0, 135, 0, 45)}
+    )
+    local releaseTween =
+        TweenService:Create(
+        button,
+        TweenInfo.new(0.1, Enum.EasingStyle.Sine, Enum.EasingDirection.Out),
+        {Size = UDim2.new(0, 130, 0, 40)}
+    )
+
+    button.MouseEnter:Connect(
+        function()
+            TweenService:Create(button, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(255, 150, 0)}):Play()
+        end
+    )
+
+    button.MouseLeave:Connect(
+        function()
+            TweenService:Create(button, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(100, 100, 100)}):Play()
+        end
+    )
+
+    button.MouseButton1Click:Connect(
+        function()
+            clickTween:Play()
+            clickTween.Completed:Wait()
+            releaseTween:Play()
+        end
+    )
+
+    return button
+end
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 200, 0, 120)
+mainFrame.Position = UDim2.new(0, 10, 0, 10)
+mainFrame.BackgroundTransparency = 1
+mainFrame.Parent = screenGui
+
+local resetButton = createButton("M1 Reset", 0)
+local emoteDashButton = createButton("Emote Dash", 45)
+local toggleRotationButton = createButton("Rotation: OFF", 90)
+
+resetButton.Parent = mainFrame
+emoteDashButton.Parent = mainFrame
+toggleRotationButton.Parent = mainFrame
+
+local animationCache = {}
+
+local function getCharacter()
+    local character = player.Character
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    return character, humanoid
+end
+
+local function playAnimation(animationId)
+    local _, humanoid = getCharacter()
+    if not humanoid then
+        return
+    end
+
+    local animator = humanoid:FindFirstChildOfClass("Animator")
+    if not animator then
+        animator = Instance.new("Animator")
+        animator.Parent = humanoid
+    end
+
+    local animation = animationCache[animationId]
+    if not animation then
+        animation = Instance.new("Animation")
+        animation.AnimationId = "rbxassetid://" .. tostring(animationId)
+        animationCache[animationId] = animation
+    end
+
+    local animTrack = animator:LoadAnimation(animation)
+    animTrack.Priority = Enum.AnimationPriority.Action
+    animTrack:Play()
+    animTrack:AdjustSpeed(1.1)
+
+    return animTrack
+end
+
+local function rotateCharacter(degrees)
+    if isPerformingAction or not rotationEnabled then
+        return
+    end
+    isPerformingAction = true
+
+    local character, _ = getCharacter()
+    local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+    if rootPart then
+        rootPart.CFrame = rootPart.CFrame * CFrame.Angles(0, math.rad(degrees), 0)
+
+        local camPos = camera.CFrame.Position
+        local camY = camPos.Y
+        local distanceVec = camPos - rootPart.Position
+        local flatVec = Vector3.new(distanceVec.X, 0, distanceVec.Z)
+        local rotatedVec = CFrame.fromAxisAngle(Vector3.yAxis, math.rad(degrees)) * flatVec
+        local newCamPos = rootPart.Position + rotatedVec
+        camera.CFrame = CFrame.lookAt(Vector3.new(newCamPos.X, camY, newCamPos.Z), rootPart.Position)
+    end
+
+    isPerformingAction = false
+end
+
+local function sideDash(direction, distance, duration)
+    if isPerformingAction then
+        return
+    end
+    isPerformingAction = true
+
+    local character, _ = getCharacter()
+    local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+    if rootPart then
+        local tween =
+            TweenService:Create(
+            rootPart,
+            TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+            {
+                CFrame = rootPart.CFrame * CFrame.new(direction * distance, 0, 0)
+            }
+        )
+        tween:Play()
+        tween.Completed:Wait()
+        tween:Destroy()
+    end
+
+    isPerformingAction = false
+end
+
+local function impulseDash(direction, distance, height, power, duration)
+    if isPerformingAction then
+        return
+    end
+    isPerformingAction = true
+
+    local character, _ = getCharacter()
+    local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+    if rootPart then
+        local force = Instance.new("BodyVelocity")
+        force.Velocity = (rootPart.CFrame.RightVector * direction * distance + Vector3.new(0, height, 0)).Unit * power
+        force.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+        force.Parent = rootPart
+        task.delay(
+            duration,
+            function()
+                force:Destroy()
+            end
+        )
+    end
+
+    isPerformingAction = false
+end
+
+local function Stopallanimation()
+    local _, humanoid = getCharacter()
+    if humanoid then
+        local animator = humanoid:FindFirstChildOfClass("Animator")
+        if animator then
+            local success, tracks =
+                pcall(
+                function()
+                    return animator:GetPlayingAnimationTracks()
+                end
+            )
+            if success and tracks then
+                for _, track in ipairs(tracks) do
+                    track:Stop()
+                end
+            end
+        end
+    end
+end
+
+local function updateUIButtons()
+    toggleRotationButton.Text = "Rotation: " .. (rotationEnabled and "ON" or "OFF")
+end
+
+resetButton.MouseButton1Click:Connect(
+    function()
+        task.spawn(
+            function()
+                pcall(
+                    function()
+                        Stopallanimation()
+                        playAnimation(10480793962)
+                        sideDash(1, 25.5, 0.24)
+                        rotateCharacter(65)
+                        task.wait(0.004)
+                        VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Q, false, game)
+                        VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Q, false, game)
+                    end
+                )
+            end
+        )
+    end
+)
+
+emoteDashButton.MouseButton1Click:Connect(
+    function()
+        task.spawn(
+            function()
+                pcall(
+                    function()
+                        Stopallanimation()
+                        playAnimation(10480793962)
+                        rotateCharacter(89)
+                        impulseDash(1, 37, 7, 90, 0.29)
+                    end
+                )
+            end
+        )
+    end
+)
+
+toggleRotationButton.MouseButton1Click:Connect(
+    function()
+        rotationEnabled = not rotationEnabled
+        updateUIButtons()
+    end
+)
+
+-- getgenv().keybinds = {
+--  m1reset = Enum.KeyCode.R,
+--  emotedash = Enum.KeyCode.T,
+--  rotation = Enum.KeyCode.H
+-- }
+
+UserInputService.InputBegan:Connect(
+    function(input, gameProcessed)
+        if gameProcessed or UserInputService:GetFocusedTextBox() then
+            return
+        end
+
+        print("Key pressed:", input.KeyCode.Name)
+
+        local binds = getgenv().keybinds
+        if input.KeyCode == binds.m1reset then
+            task.spawn(
+                function()
+                    pcall(
+                        function()
+                            Stopallanimation()
+                            playAnimation(10480793962)
+                            sideDash(1, 25.5, 0.24)
+                            rotateCharacter(65)
+                            task.wait(0.004)
+                            VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Q, false, game)
+                            VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Q, false, game)
+                        end
+                    )
+                end
+            )
+        elseif input.KeyCode == binds.emotedash then
+            task.spawn(
+                function()
+                    pcall(
+                        function()
+                            Stopallanimation()
+                            playAnimation(10480793962)
+                            rotateCharacter(89)
+                            impulseDash(1, 37, 7, 90, 0.29)
+                        end
+                    )
+                end
+            )
+        elseif input.KeyCode == binds.rotation then
+            rotationEnabled = not rotationEnabled
+            updateUIButtons()
+        end
+    end
+)
+
+updateUIButtons()
